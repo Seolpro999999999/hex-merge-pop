@@ -1,0 +1,1039 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Hex Merge Pop</title>
+<style>
+  /*
+    Concept options (own-look.md):
+    1. Minimal flat white spreadsheet puzzle grid (cold, forgettable)
+    2. Warm sunlit wooden honeycomb tabletop with glossy jewel-toned hex tiles (tactile, cozy, addictive)
+    3. Neon laser dark cyber board (harsh on eyes for long puzzle sessions)
+
+    Chosen: #2 Warm sunlit cream-to-peach honeycomb tabletop with crisp matte-glossy hex tiles.
+    Ground: Soft warm cream-amber surface (#f7f1e6 -> #efe4d2) so players can play comfortably for 20+ minutes.
+    Layout: Edge-to-edge centered honeycomb canvas, bold floating score/best header, 3 tactile power-up buttons below.
+  */
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #f4ecdd;
+    color: #2c241b;
+    font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    touch-action: none;
+  }
+
+  #app {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background: radial-gradient(circle at 50% 24%, #fffaf0 0%, #f3e9d6 65%, #e6d7be 100%);
+    padding-top: calc(env(safe-area-inset-top, 12px) + 12px);
+    padding-bottom: calc(env(safe-area-inset-bottom, 16px) + 14px);
+  }
+
+  #top-bar {
+    width: min(440px, 100%);
+    padding: 0 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    z-index: 6;
+  }
+
+  #brand {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  #title {
+    font-family: 'Jua', 'Pretendard', sans-serif;
+    font-size: 26px;
+    line-height: 1.05;
+    color: #2c241b;
+    letter-spacing: -0.01em;
+  }
+
+  #subtitle {
+    font-size: 12px;
+    font-weight: 600;
+    color: #7d6d5a;
+  }
+
+  .top-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .icon-btn {
+    height: 40px;
+    min-width: 40px;
+    padding: 0 10px;
+    border: none;
+    border-radius: 12px;
+    background: rgba(255, 252, 245, 0.85);
+    box-shadow: 0 3px 10px rgba(80, 60, 35, 0.1), inset 0 1px 0 #fff;
+    color: #423526;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .icon-btn:active { transform: scale(0.93); }
+  #sound-btn { font-size: 17px; }
+
+  #score-row {
+    width: min(440px, 100%);
+    padding: 12px 18px 4px;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 8px;
+    z-index: 6;
+  }
+
+  .stat-box {
+    background: rgba(255, 252, 245, 0.84);
+    border-radius: 16px;
+    padding: 8px 10px;
+    text-align: center;
+    box-shadow: 0 4px 12px rgba(92, 68, 38, 0.08), inset 0 1px 0 #fff;
+  }
+
+  .stat-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: #8a7965;
+  }
+
+  .stat-val {
+    font-family: 'Jua', 'Pretendard', sans-serif;
+    font-size: 24px;
+    line-height: 1.15;
+    color: #2c241b;
+    transition: transform 0.15s cubic-bezier(0.22, 1.4, 0.36, 1);
+  }
+  .stat-val.pop { transform: scale(1.18); }
+
+  #board-wrap {
+    position: relative;
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: pointer;
+  }
+
+  #preview-chip {
+    position: absolute;
+    top: 6px;
+    left: 50%;
+    transform: translateX(-50%) scale(0.9);
+    padding: 6px 16px;
+    border-radius: 999px;
+    background: #2c241b;
+    color: #fff6e6;
+    font-family: 'Jua', 'Pretendard', sans-serif;
+    font-size: 18px;
+    opacity: 0;
+    pointer-events: none;
+    box-shadow: 0 6px 18px rgba(44, 36, 27, 0.28);
+    transition: opacity 0.15s ease, transform 0.15s ease;
+    z-index: 8;
+    white-space: nowrap;
+  }
+  #preview-chip.show { opacity: 1; transform: translateX(-50%) scale(1); }
+
+  #power-bar {
+    width: min(440px, 100%);
+    padding: 4px 18px 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 10px;
+    z-index: 6;
+  }
+
+  .power-btn {
+    position: relative;
+    min-height: 54px;
+    border: 2px solid transparent;
+    border-radius: 18px;
+    background: rgba(255, 252, 245, 0.92);
+    box-shadow: 0 5px 14px rgba(80, 58, 30, 0.12), inset 0 1px 0 #fff;
+    color: #2c241b;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+  }
+  .power-btn:active { transform: scale(0.95); }
+  .power-btn.active {
+    border-color: #ff6b4a;
+    background: #fff2ee;
+  }
+  .power-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .power-icon { font-size: 19px; line-height: 1; }
+  .power-badge {
+    position: absolute;
+    top: -6px;
+    right: -4px;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: #ff6b4a;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 900;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 6px rgba(255, 107, 74, 0.4);
+  }
+
+  #hint-line {
+    font-size: 12px;
+    font-weight: 700;
+    color: #7d6d5a;
+    margin-top: 8px;
+    min-height: 16px;
+    text-align: center;
+    padding: 0 18px;
+  }
+
+  #over-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(36, 28, 18, 0.48);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 20;
+  }
+
+  #over-card {
+    width: min(320px, calc(100% - 40px));
+    padding: 24px 22px 20px;
+    border-radius: 28px;
+    background: #fffaf0;
+    box-shadow: 0 22px 54px rgba(32, 22, 10, 0.34);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    text-align: center;
+  }
+
+  #over-badge {
+    font-size: 12px;
+    font-weight: 900;
+    color: #fff;
+    background: #ff6b4a;
+    padding: 4px 12px;
+    border-radius: 999px;
+    display: none;
+  }
+
+  #over-title {
+    font-family: 'Jua', 'Pretendard', sans-serif;
+    font-size: 30px;
+    color: #2c241b;
+  }
+
+  #over-stats {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding: 10px 0;
+    border-top: 1px solid rgba(44, 36, 27, 0.1);
+    border-bottom: 1px solid rgba(44, 36, 27, 0.1);
+  }
+
+  #restart-btn {
+    width: 100%;
+    min-height: 50px;
+    border: none;
+    border-radius: 16px;
+    background: #2c241b;
+    color: #fffaf0;
+    font-family: 'Jua', 'Pretendard', sans-serif;
+    font-size: 20px;
+    cursor: pointer;
+    box-shadow: 0 6px 16px rgba(44, 36, 27, 0.25);
+  }
+  #restart-btn:active { transform: scale(0.96); }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top-bar">
+    <div id="brand">
+      <div id="title">헥사 머지 팝</div>
+      <div id="subtitle">같은 숫자를 쭉 이어서 합치세요</div>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" id="lang-btn" aria-label="Language">EN</button>
+      <button class="icon-btn" id="new-btn" aria-label="New game">↻</button>
+      <button class="icon-btn" id="sound-btn" aria-label="Sound">🔊</button>
+    </div>
+  </div>
+
+  <div id="score-row">
+    <div class="stat-box">
+      <div class="stat-label" id="lbl-score">점수</div>
+      <div class="stat-val" id="val-score">0</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label" id="lbl-best">최고</div>
+      <div class="stat-val" id="val-best">0</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label" id="lbl-max">최고 타일</div>
+      <div class="stat-val" id="val-max">2</div>
+    </div>
+  </div>
+
+  <div id="board-wrap">
+    <canvas id="c"></canvas>
+    <div id="preview-chip"></div>
+  </div>
+
+  <div id="power-bar">
+    <button class="power-btn" id="btn-undo">
+      <span class="power-icon">↩️</span>
+      <span id="lbl-undo">되돌리기</span>
+      <span class="power-badge" id="cnt-undo">3</span>
+    </button>
+    <button class="power-btn" id="btn-hammer">
+      <span class="power-icon">🔨</span>
+      <span id="lbl-hammer">망치</span>
+      <span class="power-badge" id="cnt-hammer">2</span>
+    </button>
+    <button class="power-btn" id="btn-shuffle">
+      <span class="power-icon">🔀</span>
+      <span id="lbl-shuffle">섞기</span>
+      <span class="power-badge" id="cnt-shuffle">2</span>
+    </button>
+  </div>
+
+  <div id="hint-line"></div>
+
+  <div id="over-backdrop" class="hidden">
+    <div id="over-card">
+      <div id="over-badge">신기록 달성!</div>
+      <div id="over-title">더 이상 이을 곳이 없어요!</div>
+      <div id="over-stats">
+        <div>
+          <div class="stat-label" id="lbl-over-score">이번 점수</div>
+          <div class="stat-val" id="val-over-score">0</div>
+        </div>
+        <div>
+          <div class="stat-label" id="lbl-over-max">최고 타일</div>
+          <div class="stat-val" id="val-over-max">2</div>
+        </div>
+      </div>
+      <button id="restart-btn">새 게임 시작</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const BEST_KEY = 'hexmerge_best_v1';
+  const MAXTILE_KEY = 'hexmerge_maxtile_v1';
+  const SOUND_KEY = 'hexmerge_sound_v1';
+  const LANG_KEY = 'hexmerge_lang_v1';
+
+  const I18N = {
+    ko: {
+      title: '헥사 머지 팝',
+      sub: '같은 숫자를 쭉 이어서 합치세요',
+      score: '점수',
+      best: '최고',
+      maxTile: '최고 타일',
+      undo: '되돌리기',
+      hammer: '망치',
+      shuffle: '섞기',
+      hintDefault: '손가락으로 같은 숫자 타일 2개 이상을 드래그하세요!',
+      hintHammer: '제거할 타일을 1개 탭하세요! (취소하려면 망치 다시 탭)',
+      overTitle: '더 이상 이을 곳이 없어요!',
+      newBest: '신기록 달성!',
+      overScore: '이번 점수',
+      restart: '새 게임 시작',
+      toggleBtn: 'EN',
+      combo: (n) => `${n}연결!`
+    },
+    en: {
+      title: 'Hex Merge Pop',
+      sub: 'Drag to link matching hexes!',
+      score: 'SCORE',
+      best: 'BEST',
+      maxTile: 'MAX TILE',
+      undo: 'Undo',
+      hammer: 'Hammer',
+      shuffle: 'Shuffle',
+      hintDefault: 'Drag across 2 or more matching tiles to merge!',
+      hintHammer: 'Tap any tile to smash it! (Tap Hammer again to cancel)',
+      overTitle: 'No Moves Left!',
+      newBest: 'NEW BEST!',
+      overScore: 'FINAL SCORE',
+      restart: 'New Game',
+      toggleBtn: 'KO',
+      combo: (n) => `${n}x CHAIN!`
+    }
+  };
+
+  let lang = localStorage.getItem(LANG_KEY) || 'en';
+  if (!I18N[lang]) lang = 'ko';
+
+  let bestScore = parseInt(localStorage.getItem(BEST_KEY) || '0', 10) || 0;
+  let allTimeMax = parseInt(localStorage.getItem(MAXTILE_KEY) || '2', 10) || 2;
+  let soundOn = localStorage.getItem(SOUND_KEY) !== '0';
+
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const boardWrap = document.getElementById('board-wrap');
+  const previewChip = document.getElementById('preview-chip');
+  const hintLine = document.getElementById('hint-line');
+
+  const titleEl = document.getElementById('title');
+  const subEl = document.getElementById('subtitle');
+  const langBtn = document.getElementById('lang-btn');
+  const newBtn = document.getElementById('new-btn');
+  const soundBtn = document.getElementById('sound-btn');
+
+  const lblScore = document.getElementById('lbl-score');
+  const lblBest = document.getElementById('lbl-best');
+  const lblMax = document.getElementById('lbl-max');
+  const valScore = document.getElementById('val-score');
+  const valBest = document.getElementById('val-best');
+  const valMax = document.getElementById('val-max');
+
+  const btnUndo = document.getElementById('btn-undo');
+  const btnHammer = document.getElementById('btn-hammer');
+  const btnShuffle = document.getElementById('btn-shuffle');
+  const lblUndo = document.getElementById('lbl-undo');
+  const lblHammer = document.getElementById('lbl-hammer');
+  const lblShuffle = document.getElementById('lbl-shuffle');
+  const cntUndo = document.getElementById('cnt-undo');
+  const cntHammer = document.getElementById('cnt-hammer');
+  const cntShuffle = document.getElementById('cnt-shuffle');
+
+  const overBackdrop = document.getElementById('over-backdrop');
+  const overBadge = document.getElementById('over-badge');
+  const overTitle = document.getElementById('over-title');
+  const lblOverScore = document.getElementById('lbl-over-score');
+  const lblOverMax = document.getElementById('lbl-over-max');
+  const valOverScore = document.getElementById('val-over-score');
+  const valOverMax = document.getElementById('val-over-max');
+  const restartBtn = document.getElementById('restart-btn');
+
+  // Audio safely guarded
+  let audioCtx = null;
+  function ensureAudio() {
+    if (!soundOn) return null;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    } catch (_) { return null; }
+  }
+  function tone(freq, dur = 0.12, type = 'triangle', peak = 0.14) {
+    const ac = ensureAudio();
+    if (!ac) return;
+    try {
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = type; o.frequency.setValueAtTime(freq, ac.currentTime);
+      g.gain.setValueAtTime(0.001, ac.currentTime);
+      g.gain.exponentialRampToValueAtTime(peak, ac.currentTime + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur);
+      o.connect(g); g.connect(ac.destination);
+      o.start(); o.stop(ac.currentTime + dur + 0.02);
+    } catch (_) {}
+  }
+  const SCALE = [293.7, 329.6, 392.0, 440.0, 523.3, 587.3, 659.3, 784.0, 880.0];
+  function playSelect(step) { tone(SCALE[Math.min(SCALE.length - 1, step)], 0.08, 'sine', 0.12); }
+  function playMerge(chainLen) {
+    const base = SCALE[Math.min(SCALE.length - 1, Math.max(0, chainLen - 1))];
+    tone(base, 0.18, 'triangle', 0.18);
+    setTimeout(() => tone(base * 1.5, 0.22, 'sine', 0.15), 50);
+  }
+  function playSmash() { tone(160, 0.16, 'sawtooth', 0.1); }
+  function playShuffle() { [330, 440, 554].forEach((f, i) => setTimeout(() => tone(f, 0.08, 'sine', 0.1), i * 55)); }
+
+  // Hex grid (axial coordinates q, r, radius 2 => 19 cells)
+  const RADIUS = 2;
+  const DIRS = [[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]];
+  const CELLS = [];
+  const CELL_MAP = new Map();
+  const keyOf = (q, r) => `${q},${r}`;
+
+  for (let q = -RADIUS; q <= RADIUS; q++) {
+    for (let r = Math.max(-RADIUS, -q - RADIUS); r <= Math.min(RADIUS, -q + RADIUS); r++) {
+      const idx = CELLS.length;
+      const cell = { q, r, idx, x: 0, y: 0, val: 2, scale: 1, targetScale: 1, offsetY: 0, flash: 0 };
+      CELLS.push(cell);
+      CELL_MAP.set(keyOf(q, r), cell);
+    }
+  }
+
+  function areNeighbors(a, b) {
+    return DIRS.some(([dq, dr]) => a.q + dq === b.q && a.r + dr === b.r);
+  }
+
+  function neighborsOf(cell) {
+    const out = [];
+    for (const [dq, dr] of DIRS) {
+      const n = CELL_MAP.get(keyOf(cell.q + dq, cell.r + dr));
+      if (n) out.push(n);
+    }
+    return out;
+  }
+
+  // Tile palette — vibrant, high-contrast, cozy jewel tones
+  const TILE_STYLE = {
+    2:    { bg: '#fff6e3', side: '#e5d4b2', fg: '#5a4630' },
+    4:    { bg: '#ffe4b5', side: '#e1be81', fg: '#4f3a1e' },
+    8:    { bg: '#ffb27a', side: '#dd854a', fg: '#ffffff' },
+    16:   { bg: '#ff8a65', side: '#d75c39', fg: '#ffffff' },
+    32:   { bg: '#f06292', side: '#c23a6a', fg: '#ffffff' },
+    64:   { bg: '#ba68c8', side: '#8a3d9a', fg: '#ffffff' },
+    128:  { bg: '#64b5f6', side: '#3885c7', fg: '#ffffff' },
+    256:  { bg: '#4dd0e1', side: '#239dad', fg: '#ffffff' },
+    512:  { bg: '#4db6ac', side: '#24877d', fg: '#ffffff' },
+    1024: { bg: '#ffd54f', side: '#d6a518', fg: '#3f2e00' },
+    2048: { bg: '#ff6f00', side: '#c44d00', fg: '#ffffff' },
+    4096: { bg: '#37474f', side: '#1c262b', fg: '#ffe082' }
+  };
+  function tileStyle(val) {
+    return TILE_STYLE[val] || { bg: '#263238', side: '#11181c', fg: '#ffe082' };
+  }
+
+  function nextPowerOf2FromSum(val, count) {
+    let mult = 1;
+    while (mult * 2 <= count) mult *= 2;
+    return val * Math.max(2, mult);
+  }
+
+  let W = 0, H = 0, DPR = 1, hexR = 40, cx = 0, cy = 0;
+  function layout() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    const rect = boardWrap.getBoundingClientRect();
+    W = Math.max(1, rect.width);
+    H = Math.max(1, rect.height);
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+    // Pointy-top hex grid sizing to fit comfortably in both portrait & wide screens
+    const maxW = Math.min(W - 28, 430);
+    const maxH = H - 36;
+    const rFromW = maxW / (Math.sqrt(3) * 5.2);
+    const rFromH = maxH / (1.5 * 4 + 2.4);
+    hexR = Math.max(26, Math.min(54, Math.min(rFromW, rFromH)));
+    cx = W / 2;
+    cy = H / 2 + 4;
+
+    for (const c of CELLS) {
+      c.x = cx + hexR * Math.sqrt(3) * (c.q + c.r / 2);
+      c.y = cy + hexR * 1.5 * c.r;
+    }
+  }
+  window.addEventListener('resize', layout);
+
+  // Game state
+  let score = 0, maxTile = 2;
+  let chain = [];
+  let dragging = false;
+  let hammerMode = false;
+  let undos = 3, hammers = 2, shuffles = 2;
+  let undoSnap = null;
+  let floaters = [], bursts = [];
+
+  function randomSpawnVal() {
+    const roll = Math.random();
+    if (maxTile >= 256 && roll < 0.08) return 16;
+    if (maxTile >= 64 && roll < 0.24) return 8;
+    if (roll < 0.56) return 4;
+    return 2;
+  }
+
+  function applyLang() {
+    const t = I18N[lang];
+    document.documentElement.lang = lang;
+    titleEl.textContent = t.title;
+    subEl.textContent = t.sub;
+    lblScore.textContent = t.score;
+    lblBest.textContent = t.best;
+    lblMax.textContent = t.maxTile;
+    lblUndo.textContent = t.undo;
+    lblHammer.textContent = t.hammer;
+    lblShuffle.textContent = t.shuffle;
+    overTitle.textContent = t.overTitle;
+    overBadge.textContent = t.newBest;
+    lblOverScore.textContent = t.overScore;
+    lblOverMax.textContent = t.maxTile;
+    restartBtn.textContent = t.restart;
+    langBtn.textContent = t.toggleBtn;
+    hintLine.textContent = hammerMode ? t.hintHammer : t.hintDefault;
+  }
+
+  function updateHUD() {
+    valScore.textContent = String(score);
+    valBest.textContent = String(bestScore);
+    valMax.textContent = String(maxTile);
+    cntUndo.textContent = String(undos);
+    cntHammer.textContent = String(hammers);
+    cntShuffle.textContent = String(shuffles);
+    btnUndo.disabled = undos <= 0 || !undoSnap;
+    btnHammer.disabled = hammers <= 0;
+    btnShuffle.disabled = shuffles <= 0;
+    btnHammer.classList.toggle('active', hammerMode);
+    hintLine.textContent = hammerMode ? I18N[lang].hintHammer : I18N[lang].hintDefault;
+  }
+
+  function popVal(el) {
+    el.classList.remove('pop');
+    void el.offsetWidth;
+    el.classList.add('pop');
+    setTimeout(() => el.classList.remove('pop'), 150);
+  }
+
+  function saveSnapshot() {
+    undoSnap = {
+      score, maxTile,
+      vals: CELLS.map(c => c.val)
+    };
+  }
+
+  function hasAnyMove() {
+    for (const c of CELLS) {
+      for (const n of neighborsOf(c)) {
+        if (n.val === c.val) return true;
+      }
+    }
+    return false;
+  }
+
+  function newGame() {
+    score = 0; maxTile = 2; chain = []; dragging = false; hammerMode = false;
+    undos = 3; hammers = 2; shuffles = 2; undoSnap = null;
+    floaters = []; bursts = [];
+    for (const c of CELLS) {
+      c.val = [2, 2, 2, 4, 4, 8][Math.floor(Math.random() * 6)];
+      if (c.val > maxTile) maxTile = c.val;
+      c.scale = 0.2; c.targetScale = 1; c.offsetY = -20; c.flash = 0;
+    }
+    // Guarantee at least one playable pair
+    if (!hasAnyMove()) CELLS[0].val = CELLS[1].val;
+    overBackdrop.classList.add('hidden');
+    previewChip.classList.remove('show');
+    updateHUD();
+  }
+
+  function spawnBurst(x, y, color, count = 14) {
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+      const spd = 70 + Math.random() * 140;
+      bursts.push({
+        x, y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        r: 3 + Math.random() * 4.5,
+        color,
+        life: 0.45 + Math.random() * 0.25,
+        age: 0
+      });
+    }
+  }
+
+  function commitChain() {
+    if (chain.length < 2) {
+      chain = [];
+      previewChip.classList.remove('show');
+      return;
+    }
+    saveSnapshot();
+    const target = chain[chain.length - 1];
+    const baseVal = target.val;
+    const count = chain.length;
+    const newVal = nextPowerOf2FromSum(baseVal, count);
+    const gained = newVal + (count >= 4 ? newVal * 0.5 : 0);
+    const pts = Math.round(gained);
+
+    for (let i = 0; i < count - 1; i++) {
+      const c = chain[i];
+      spawnBurst(c.x, c.y, tileStyle(c.val).bg, 8);
+      c.val = randomSpawnVal();
+      c.scale = 0.1;
+      c.offsetY = -28;
+      c.targetScale = 1;
+    }
+
+    target.val = newVal;
+    target.scale = 1.32;
+    target.targetScale = 1;
+    target.flash = 1;
+    spawnBurst(target.x, target.y, tileStyle(newVal).bg, 18);
+
+    score += pts;
+    popVal(valScore);
+    if (newVal > maxTile) {
+      maxTile = newVal;
+      popVal(valMax);
+      if (maxTile > allTimeMax) {
+        allTimeMax = maxTile;
+        try { localStorage.setItem(MAXTILE_KEY, String(allTimeMax)); } catch (_) {}
+      }
+      // Bonus hammer on hitting milestone 256 / 512 / 1024+
+      if (maxTile >= 128 && (maxTile === 128 || maxTile === 256 || maxTile === 512 || maxTile === 1024 || maxTile === 2048)) {
+        hammers += 1;
+      }
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      try { localStorage.setItem(BEST_KEY, String(bestScore)); } catch (_) {}
+    }
+
+    floaters.push({
+      x: target.x, y: target.y - 16,
+      text: count >= 3 ? `+${pts}  ${I18N[lang].combo(count)}` : `+${pts}`,
+      age: 0, life: 0.95, color: count >= 3 ? '#d74e2b' : '#2c241b'
+    });
+
+    playMerge(count);
+    chain = [];
+    previewChip.classList.remove('show');
+    updateHUD();
+
+    if (!hasAnyMove() && hammers <= 0 && shuffles <= 0) {
+      setTimeout(showGameOver, 380);
+    }
+  }
+
+  function showGameOver() {
+    const isNew = score > 0 && score >= bestScore;
+    overBadge.style.display = isNew ? 'inline-block' : 'none';
+    valOverScore.textContent = String(score);
+    valOverMax.textContent = String(maxTile);
+    overBackdrop.classList.remove('hidden');
+  }
+
+  function updatePreview() {
+    if (chain.length < 2) {
+      previewChip.classList.remove('show');
+      return;
+    }
+    const nextVal = nextPowerOf2FromSum(chain[0].val, chain.length);
+    previewChip.textContent = `${chain.length} → ${nextVal}`;
+    previewChip.classList.add('show');
+  }
+
+  function hitCell(px, py) {
+    let best = null, bestDist = hexR * 0.98;
+    for (const c of CELLS) {
+      const d = Math.hypot(px - c.x, py - (c.y + c.offsetY));
+      if (d < bestDist) { bestDist = d; best = c; }
+    }
+    return best;
+  }
+
+  function pointerPos(e) {
+    const r = canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    ensureAudio();
+    const { x, y } = pointerPos(e);
+    const cell = hitCell(x, y);
+    if (!cell) return;
+
+    if (hammerMode) {
+      saveSnapshot();
+      spawnBurst(cell.x, cell.y, tileStyle(cell.val).bg, 20);
+      cell.val = randomSpawnVal();
+      cell.scale = 0.1; cell.offsetY = -26; cell.targetScale = 1;
+      hammers -= 1;
+      hammerMode = false;
+      playSmash();
+      updateHUD();
+      return;
+    }
+
+    dragging = true;
+    chain = [cell];
+    cell.scale = 1.12;
+    playSelect(0);
+    updatePreview();
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!dragging || !chain.length) return;
+    const { x, y } = pointerPos(e);
+    const cell = hitCell(x, y);
+    if (!cell) return;
+
+    const last = chain[chain.length - 1];
+    if (cell === last) return;
+
+    // Step back if user drags back onto previous tile
+    if (chain.length >= 2 && cell === chain[chain.length - 2]) {
+      chain.pop();
+      playSelect(Math.max(0, chain.length - 1));
+      updatePreview();
+      return;
+    }
+
+    if (cell.val === last.val && !chain.includes(cell) && areNeighbors(last, cell)) {
+      chain.push(cell);
+      cell.scale = 1.14;
+      playSelect(chain.length - 1);
+      updatePreview();
+    }
+  });
+
+  const endDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    commitChain();
+  };
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+  canvas.addEventListener('pointerleave', endDrag);
+
+  // Power-ups
+  btnUndo.addEventListener('click', () => {
+    if (undos <= 0 || !undoSnap) return;
+    score = undoSnap.score;
+    maxTile = undoSnap.maxTile;
+    undoSnap.vals.forEach((v, i) => {
+      CELLS[i].val = v;
+      CELLS[i].scale = 0.8;
+      CELLS[i].targetScale = 1;
+    });
+    undos -= 1;
+    undoSnap = null;
+    hammerMode = false;
+    tone(392, 0.12, 'sine', 0.14);
+    updateHUD();
+  });
+
+  btnHammer.addEventListener('click', () => {
+    if (hammers <= 0) return;
+    hammerMode = !hammerMode;
+    updateHUD();
+  });
+
+  btnShuffle.addEventListener('click', () => {
+    if (shuffles <= 0) return;
+    saveSnapshot();
+    const vals = CELLS.map(c => c.val);
+    for (let i = vals.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [vals[i], vals[j]] = [vals[j], vals[i]];
+    }
+    CELLS.forEach((c, i) => { c.val = vals[i]; c.scale = 0.5; c.targetScale = 1; });
+    if (!hasAnyMove()) CELLS[0].val = CELLS[1].val;
+    shuffles -= 1;
+    hammerMode = false;
+    playShuffle();
+    updateHUD();
+  });
+
+  newBtn.addEventListener('click', () => { ensureAudio(); newGame(); });
+  restartBtn.addEventListener('click', () => { ensureAudio(); newGame(); });
+  soundBtn.addEventListener('click', () => {
+    soundOn = !soundOn;
+    soundBtn.textContent = soundOn ? '🔊' : '🔇';
+    try { localStorage.setItem(SOUND_KEY, soundOn ? '1' : '0'); } catch (_) {}
+    if (soundOn) tone(523.3, 0.09, 'sine', 0.12);
+  });
+  langBtn.addEventListener('click', () => {
+    lang = lang === 'ko' ? 'en' : 'ko';
+    try { localStorage.setItem(LANG_KEY, lang); } catch (_) {}
+    applyLang();
+  });
+
+  // Drawing helpers
+  function hexPath(x, y, r) {
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const ang = (Math.PI / 180) * (60 * i - 30);
+      const px = x + r * Math.cos(ang);
+      const py = y + r * Math.sin(ang);
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+
+  let lastTs = 0;
+  function frame(ts) {
+    if (!lastTs) lastTs = ts;
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+
+    ctx.clearRect(0, 0, W, H);
+
+    // Subtle board backing tray
+    for (const c of CELLS) {
+      hexPath(c.x, c.y + 4, hexR * 0.94);
+      ctx.fillStyle = 'rgba(130, 102, 68, 0.12)';
+      ctx.fill();
+    }
+
+    // Animate cells
+    for (const c of CELLS) {
+      c.scale += (c.targetScale - c.scale) * Math.min(1, dt * 13);
+      c.offsetY += (0 - c.offsetY) * Math.min(1, dt * 13);
+      if (c.flash > 0) c.flash = Math.max(0, c.flash - dt * 2.5);
+    }
+
+    // Draw connector line behind active chain
+    if (chain.length >= 2) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = hexR * 0.3;
+      ctx.strokeStyle = 'rgba(44, 36, 27, 0.24)';
+      ctx.beginPath();
+      chain.forEach((c, idx) => {
+        if (idx === 0) ctx.moveTo(c.x, c.y + c.offsetY);
+        else ctx.lineTo(c.x, c.y + c.offsetY);
+      });
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Draw tiles
+    for (const c of CELLS) {
+      const selected = chain.includes(c);
+      const st = tileStyle(c.val);
+      const r = hexR * 0.89 * c.scale;
+      const y = c.y + c.offsetY;
+
+      // Extruded bevel shadow
+      hexPath(c.x, y + 5, r);
+      ctx.fillStyle = st.side;
+      ctx.fill();
+
+      // Main tile face
+      hexPath(c.x, y, r);
+      ctx.fillStyle = st.bg;
+      ctx.fill();
+
+      if (selected || hammerMode) {
+        ctx.lineWidth = selected ? 4.5 : 2;
+        ctx.strokeStyle = selected ? '#2c241b' : 'rgba(255, 107, 74, 0.45)';
+        ctx.stroke();
+      }
+
+      if (c.flash > 0) {
+        hexPath(c.x, y, r);
+        ctx.fillStyle = `rgba(255, 255, 255, ${c.flash * 0.55})`;
+        ctx.fill();
+      }
+
+      // Glossy top sheen
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.beginPath();
+      ctx.ellipse(c.x, y - r * 0.34, r * 0.42, r * 0.16, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Crisp number
+      const txt = String(c.val);
+      const fsize = txt.length >= 4 ? hexR * 0.44 : txt.length === 3 ? hexR * 0.54 : hexR * 0.66;
+      ctx.font = `900 ${Math.round(fsize * c.scale)}px 'Jua', 'Pretendard', sans-serif`;
+      ctx.fillStyle = st.fg;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(txt, c.x, y + 1);
+    }
+
+    // Draw bursts
+    for (let i = bursts.length - 1; i >= 0; i--) {
+      const p = bursts[i];
+      p.age += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 260 * dt;
+      if (p.age >= p.life) { bursts.splice(i, 1); continue; }
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - p.age / p.life);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Draw floating score labels
+    for (let i = floaters.length - 1; i >= 0; i--) {
+      const f = floaters[i];
+      f.age += dt; f.y -= 52 * dt;
+      if (f.age >= f.life) { floaters.splice(i, 1); continue; }
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - f.age / f.life);
+      ctx.font = `900 22px 'Jua', 'Pretendard', sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fffaf0';
+      ctx.strokeStyle = '#fffaf0';
+      ctx.lineWidth = 5;
+      ctx.strokeText(f.text, f.x, f.y);
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, f.x, f.y);
+      ctx.restore();
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  soundBtn.textContent = soundOn ? '🔊' : '🔇';
+  layout();
+  applyLang();
+  newGame();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
