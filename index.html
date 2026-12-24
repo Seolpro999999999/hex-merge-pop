@@ -1,9 +1,16 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ko" data-wide>
 <head>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-RPH93QVZC2"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-RPH93QVZC2');
+</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>Hex Merge Pop</title>
+<title>헥사 머지 팝</title>
 <style>
   /*
     Concept options (own-look.md):
@@ -421,7 +428,7 @@
     }
   };
 
-  let lang = localStorage.getItem(LANG_KEY) || 'en';
+  let lang = localStorage.getItem(LANG_KEY) || ((navigator.language || 'ko').toLowerCase().startsWith('ko') ? 'ko' : 'en');
   if (!I18N[lang]) lang = 'ko';
 
   let bestScore = parseInt(localStorage.getItem(BEST_KEY) || '0', 10) || 0;
@@ -669,6 +676,7 @@
     overBackdrop.classList.add('hidden');
     previewChip.classList.remove('show');
     updateHUD();
+    try { gtag('event', 'hex_new_game', { lang }); } catch (_) {}
   }
 
   function spawnBurst(x, y, color, count = 14) {
@@ -757,6 +765,7 @@
     overBadge.style.display = isNew ? 'inline-block' : 'none';
     valOverScore.textContent = String(score);
     valOverMax.textContent = String(maxTile);
+    try { gtag('event', 'hex_game_over', { score, max_tile: maxTile, is_new_best: isNew ? 1 : 0, lang }); } catch (_) {}
     overBackdrop.classList.remove('hidden');
   }
 
